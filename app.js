@@ -17,7 +17,7 @@ const COLS = ['#4A1237', '#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF'];
 const BARS = ['#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF', '#62D2B5', '#7FCBEA', '#C8A6F0', '#FFA3BE', '#FFC21A', '#FFFFFF'];
 
 let me = store.get('me');
-let code = sessionStorage.getItem(PRE + 'host');
+let code = store.get('host'); // whoever has the code can move the game on
 let st = null;        // last player state
 let hs = null;        // last host state
 let draft = null;     // { round, pick, i, sent }
@@ -44,9 +44,27 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 5000);
 }
 
+/* ---------- moving the game on (only on phones with the code) ---------- */
+
+function nextStep() {
+  const r = hs.round, cur = hs.phase === 'playing' && r ? hs.parts.find((p) => p.part === r.part) : null;
+  if (cur && cur.revealed < cur.total) return ['Next song', `data-do="part" data-part="${r.part}"`];
+  const p = hs.parts.find((x) => !x.total || x.revealed < x.total);
+  if (!p) return ['Show the final scores', 'data-do="finish"'];
+  return [`Start ${PARTS[p.part][0].toLowerCase()}`, `data-do="part" data-part="${p.part}"`];
+}
+const nextButton = (cls = '') => { const [label, attr] = nextStep(); return `<button class="big yel ${cls}" ${attr}>${label}</button>`; };
+// Under my own answer: next step after the reveal. hs can be one poll behind st.
+const nextHere = () => (code && hs?.round?.id === st.round.id && hs.round.status === 'revealed' ? nextButton('stay') : '');
+function skipHere() {
+  const m = hs?.round?.id === st.round.id ? hs.round.missing : [];
+  if (!code || !m.length) return '';
+  return `<button class="big yel" data-do="reveal">${confirmKey === 'reveal' ? 'Show the answer now?' : `Go on without ${esc(m.length > 3 ? `${m.length} people` : and(m))}`}</button>`;
+}
+
 /* ---------- player screens ---------- */
 
-const hostLink = () => (code ? '<button class="link hostlink" data-do="tohost">Host</button>' : '');
+const hostLink = () => (code ? '<button class="link hostlink" data-do="tohost">Controls</button>' : '');
 
 function joinScreen() {
   const arcs = COLS.map((c, i) => { const r = 300 - i * 22 - 11; return `<path d="M${364 - r} 1400V364A${r} ${r} 0 0 1 364 ${364 - r}H390" fill="none" stroke="${c}" stroke-width="22.5"/>`; }).join('');
@@ -79,12 +97,13 @@ function waitScreen() {
   return `<div class="s blue wait">${svg(390, 1500, arcs)}${hostLink()}<h1>You’re in, ${esc(st.me.name)}</h1>
     <div class="n">${here}</div><p class="k">of ${st.players.length} ${here === 1 ? 'is' : 'are'} here</p>
     <ul class="pills">${st.players.map((p) => `<li class="${p.here ? 'on' : ''}">${esc(p.name)}</li>`).join('')}</ul>
-    <div class="end"><p class="k">Keep this page open. We start soon.</p><button class="link" data-do="edit">Change my screenshots</button></div></div>`;
+    <div class="end">${code && hs?.phase === 'lobby' && hs.players.some((p) => p.ready) ? nextButton() : '<p class="k">Keep this page open. We start soon.</p>'}<button class="link" data-do="edit">Change my screenshots</button></div></div>`;
 }
 
 function lockButton(left, verb, ready) {
   const r = st.round;
-  if (draft.sent) return `<button class="big off" data-do="unlock">Locked in<small>${r.guess_count} of ${st.players.length} have answered. Tap to change.</small></button>`;
+  if (st.me.away) return '<button class="big" data-do="back">I’m back<small>The others went on without you.</small></button>';
+  if (draft.sent) return `<button class="big off" data-do="unlock">Locked in<small>${r.guess_count} of ${st.players.length} have answered. Tap to change.</small></button>${skipHere()}`;
   return `<button class="big" data-do="lock" ${left ? 'disabled' : ''}>${left ? `${left} left to ${verb}` : ready}</button>`;
 }
 
@@ -98,7 +117,7 @@ function songScreen() {
     <a class="song" href="${url}" target="_blank" rel="noopener">${cover}<div><h1 class="${title.length > 22 || cover ? 'long' : ''}">${esc(title)}</h1><p>${esc(it.artist)}</p></div></a>
     <a class="spot" href="${url}" target="_blank" rel="noopener">${svg(18, 18, '<path d="M3 1L17 9L3 17Z" fill="#1ED760"/>', 'width="18"')}Play in Spotify</a>
     <h2 class="q">Whose top song is this?</h2><div class="names${few(st.round)}">${names}</div>
-    <div class="end">${draft.sent ? lockButton(0) : `<button class="big" data-do="lock" ${pick ? '' : 'disabled'}>${pick ? `It’s ${esc(nameOf(pick))}` : 'Pick a name'}</button>`}</div></div>`;
+    <div class="end">${draft.sent || st.me.away ? lockButton(0) : `<button class="big" data-do="lock" ${pick ? '' : 'disabled'}>${pick ? `It’s ${esc(nameOf(pick))}` : 'Pick a name'}</button>`}</div></div>`;
 }
 
 function matchScreen() {
@@ -137,7 +156,7 @@ function swipeScreen() {
     return `<button class="nm ${on ? 'on' : used ? 'used' : ''}" aria-pressed="${on}" data-do="assign" data-id="${p.id}">${esc(p.name)}${used ? `<b>${tag}</b>` : ''}</button>`;
   }).join('');
   const arrow = (d, l, dis) => `<button data-do="${d}" aria-label="${l}" ${dis ? 'disabled' : ''}>${svg(24, 24, `<path d="${d === 'prev' ? 'M15 4L7 12L15 20' : 'M9 4L17 12L9 20'}" fill="none" stroke="#4A1237" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`, 'width="24"')}</button>`;
-  return `<div class="s ${PARTS[r.part][1]}"><p class="k">${gen ? 'List' : 'Podcast'} ${i + 1} of ${n}</p>${code ? '<button class="link hostlink" style="right:104px" data-do="tohost">Host</button>' : ''}
+  return `<div class="s ${PARTS[r.part][1]}"><p class="k">${gen ? 'List' : 'Podcast'} ${i + 1} of ${n}</p>${code ? '<button class="link hostlink" style="right:104px" data-do="tohost">Controls</button>' : ''}
     <div class="nav">${arrow('prev', 'Previous', i === 0)}${arrow('next', 'Next', i === n - 1)}</div>
     <div class="car ${gen ? 'gen' : 'pod'}" style="--h:clamp(164px,28dvh,240px)" data-car>${svg(390, gen ? 240 : 230, art, 'preserveAspectRatio="none"')}<div class="view"><div class="track">${cards}</div></div></div>
     <div class="dots" aria-hidden="true">${dots}</div><h1>${gen ? 'Whose top genres?' : 'Whose top podcast?'}</h1><div class="names${few(st.round)}">${names}</div>
@@ -153,7 +172,7 @@ function answerScreen() {
     return `<div class="s green ans"><p class="k" style="align-self:flex-start">Song ${r.number} of ${r.total}</p>${hostLink()}
       <div class="ring"><div>${esc(it.title || 'This song')} was<h1 class="${who.length > 7 ? 'long' : ''}">${esc(who)}</h1>${right} of ${st.players.length} got it</div></div>
       <div class="end" style="width:100%"><div class="mine"><div><b>${g ? `You guessed ${esc(nameOf(g))}` : 'You didn’t answer'}</b>${plural(total, 'point')} so far</div><i>+${mine}</i></div>
-      <p class="k" style="text-align:center">${r.number < r.total ? 'Next song coming up' : 'That was the last song'}</p></div></div>`;
+      ${nextHere() || `<p class="k" style="text-align:center">${r.number < r.total ? 'Next song coming up' : 'That was the last song'}</p>`}</div></div>`;
   }
   const pick = r.my_answer || {};
   const rows = r.items.map((it) => {
@@ -165,7 +184,7 @@ function answerScreen() {
     return `<li class="${ok.length === it.capacity ? 'ok' : ''}">${lead}${names}</li>`;
   }).join('');
   return `<div class="s scroll ${PARTS[r.part][1]}" style="overflow-y:auto"><p class="k">${PARTS[r.part][0]}</p>${hostLink()}<h1 style="margin-top:8px">You got ${mine} of ${r.player_ids.length}</h1>
-    <ul class="res">${rows}</ul><div class="end"><div class="mine"><b>${plural(total, 'point')} so far</b><i>+${mine}</i></div></div></div>`;
+    <ul class="res">${rows}</ul><div class="end"><div class="mine"><b>${plural(total, 'point')} so far</b><i>+${mine}</i></div></div>${nextHere()}</div>`;
 }
 
 function scoreScreen(final) {
@@ -201,13 +220,11 @@ function playerScreen() {
 
 function hostScreen() {
   if (!code) {
-    return `<form class="s dark host" data-form="host"><div class="bars"></div><p class="k">Host</p><h1 style="margin:10px 0 24px">Run the quiz</h1>
-      <label class="t" for="code">Host code</label><input id="code" type="password" autocomplete="off" required><button class="big yel">Open controls</button><button type="button" class="link" data-do="toplayer">Back to the quiz</button></form>`;
+    return `<form class="s dark host" data-form="host"><div class="bars"></div><p class="k">Controls</p><h1 style="margin:10px 0 24px">Run the game</h1>
+      <label class="t" for="code">Code</label><input id="code" type="password" autocomplete="off" required><button class="big yel">Open controls</button><button type="button" class="link" data-do="toplayer">Back to the quiz</button></form>`;
   }
   if (!hs) return '<div class="s dark host"><p class="k">Loading</p></div>';
   const r = hs.round, playing = hs.phase === 'playing' && r;
-  const cur = playing ? hs.parts.find((p) => p.part === r.part) : null;
-  const nextPart = hs.parts.find((p) => !p.total || p.revealed < p.total);
   const parts = hs.parts.map((p) => {
     const on = playing && p.part === r.part, done = p.total && p.revealed === p.total;
     const note = on && p.part === 1 ? `Song ${r.number} of ${r.total}` : done ? 'Done' : on ? 'Now' : p.ready_players < hs.players.length ? `${p.ready_players} of ${hs.players.length} have this` : '';
@@ -220,22 +237,20 @@ function hostScreen() {
   } else if (!playing) {
     const ready = hs.players.filter((p) => p.ready).length;
     head = `<div class="n"><b>${ready}</b><h1>of ${hs.players.length} ready</h1></div>`;
-    main = `<button class="big yel" data-do="part" data-part="${nextPart?.part ?? 1}" ${ready ? '' : 'disabled'}>Start with ${PARTS[nextPart?.part ?? 1][0].toLowerCase()}</button>`;
+    main = ready ? nextButton() : '<button class="big yel" disabled>Nobody is ready yet</button>';
   } else {
     const it = r.part === 1 ? st?.round?.id === r.id && st.round.items[0] : null;
     const spot = it ? `<a class="spot" href="https://open.spotify.com/track/${encodeURIComponent(it.song_id)}" target="_blank" rel="noopener">Play ${esc(it.title || 'the song')}</a>` : '';
-    head = `<div class="n"><b>${r.guess_count}</b><h1>of ${hs.players.length} have answered</h1></div>${spot}${r.status === 'open' && r.missing.length ? `<p style="margin-top:12px">Waiting for ${esc(and(r.missing))}. The answer shows when everyone has answered.</p>` : ''}`;
-    if (r.status === 'open') main = '<button class="big yel" data-do="reveal">Show the answer now</button>';
-    else if (cur.revealed < cur.total) main = `<button class="big yel" data-do="part" data-part="${r.part}">Next song</button>`;
-    else if (nextPart) main = `<button class="big yel" data-do="part" data-part="${nextPart.part}">Start ${PARTS[nextPart.part][0].toLowerCase()}</button>`;
-    else main = '<button class="big yel" data-do="finish">Show the final scores</button>';
+    head = `<div class="n"><b>${r.guess_count}</b><h1>of ${hs.players.length} have answered</h1></div>${spot}${r.status === 'open' && r.missing.length ? `<p style="margin-top:12px">Waiting for ${esc(and(r.missing))}. The answer shows when they have answered.</p>` : ''}`;
+    if (r.status === 'open') main = `<button class="big yel" data-do="reveal">${confirmKey === 'reveal' ? 'Show the answer now?' : r.missing.length ? 'Go on without them' : 'Show the answer'}</button>`;
+    else main = nextButton();
   }
   const sure = (k, label, ask) => `<button class="link" data-do="${k}">${confirmKey === k ? ask : label}</button>`;
   const people = hs.phase === 'lobby' ? `<ul class="pl">${hs.players.map((p) => {
     const n = KINDS.filter(([k]) => p.submitted[k] || (k === 'podcast' && p.no_podcast)).length;
     return `<li><span>${esc(p.name)}</span><small>${p.ready ? 'Ready' : `${n} of 5 sent`}</small>${`<button class="link" data-do="remove" data-id="${p.id}">${confirmKey === `remove${p.id}` ? 'Sure?' : 'Remove'}</button>`}</li>`;
   }).join('')}</ul>` : '';
-  return `<div class="s dark host scroll" style="overflow-y:auto"><div class="bars"></div><p class="k">Host</p>${head}${main ? `<div class="now">${main}</div>` : ''}<div class="parts">${parts}</div>${people}
+  return `<div class="s dark host scroll" style="overflow-y:auto"><div class="bars"></div><p class="k">Controls</p>${head}${main ? `<div class="now">${main}</div>` : ''}<div class="parts">${parts}</div>${people}
     <div class="end"><button class="big ghost" data-do="toplayer">My own quiz screen</button><div style="display:flex;justify-content:space-between">${hs.phase !== 'lobby' ? sure('lobby', 'Waiting screen', 'Go back to waiting?') : '<span></span>'}${sure('reset', 'Restart quiz', 'Erase all answers?')}</div></div></div>`;
 }
 
@@ -270,10 +285,10 @@ async function pull() {
   try {
     st = await api.state(me);
     if (me && !st.me) { me = null; store.set('me', null); store.set('submitted', null); }
-    if (isHost() && code) hs = await api.host.state(code);
+    if (code) hs = await api.host.state(code);
     fails = 0;
   } catch (e) {
-    if (isHost() && /host code/i.test(e.message)) { code = null; sessionStorage.removeItem(PRE + 'host'); }
+    if (/host code/i.test(e.message)) { code = null; store.set('host', null); }
     else if (++fails === 3) toast('No contact with the quiz. Trying again.');
   }
   pulling = false;
@@ -339,7 +354,14 @@ const actions = {
     run(async () => { try { await api.answer(me, d.round, d.pick); } catch (e) { d.sent = false; keep(); throw e; } });
   },
   part(el) { run(() => api.host.next(code, +el.dataset.part)); },
-  reveal() { run(() => api.host.reveal(code)); },
+  back() { run(() => api.back(me)); },
+  reveal() {
+    sure('reveal', async () => {
+      await api.host.reveal(code);
+      // Whoever moves the game on is here, even if they had not answered.
+      if (me && !draft?.sent) await api.back(me);
+    });
+  },
   finish() { run(() => api.host.finish(code)); },
   lobby() { sure('lobby', () => api.host.lobby(code)); },
   reset() { sure('reset', () => api.host.reset(code)); },
@@ -373,8 +395,8 @@ app.addEventListener('submit', (e) => {
       if (f === 'join') { me = await api.join(e.target.querySelector('#name').value.trim()); store.set('me', me); store.set('submitted', null); }
       else {
         const c = e.target.querySelector('#code').value.trim();
-        if (!(await api.host.login(c))) throw new Error('Wrong host code');
-        code = c; sessionStorage.setItem(PRE + 'host', c);
+        if (!(await api.host.login(c))) throw new Error('That code is wrong');
+        code = c; store.set('host', c);
       }
     } finally { btn.disabled = false; }
   });
@@ -437,6 +459,7 @@ function release(e) {
 app.addEventListener('pointerup', release);
 app.addEventListener('pointercancel', release);
 
+window.addEventListener('storage', () => { code = store.get('host'); }); // the code was entered in another tab
 window.addEventListener('hashchange', () => { app.scrollTop = 0; render(); pull(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 setInterval(() => { if (!document.hidden) pull(); }, 2000);

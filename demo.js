@@ -12,7 +12,7 @@ const G = ['Indie pop,Synthwave,Norwegian rap,Disco,Folk rock', 'Metal,Doom meta
 const KINDS = ['song', 'age', 'genres', 'artists', 'podcast'];
 const mix = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
 const key = () => Math.random().toString(36).slice(2, 10);
-const fresh = () => ({ phase: 'lobby', sub: {}, none: false, name: null, rounds: [], cur: null, n: 1 });
+const fresh = () => ({ phase: 'lobby', sub: {}, none: false, name: null, rounds: [], cur: null, n: 1, away: [] });
 const load = () => JSON.parse(localStorage.getItem(K) || 'null') || fresh();
 const save = (s) => localStorage.setItem(K, JSON.stringify(s));
 const people = (s) => N.map((n, i) => ({ id: 'p' + i, name: i === 9 ? s.name || 'You' : n })).filter((p) => (p.id === 'p9' ? s.name : idx(p) < SIZE - 1)).sort((a, b) => a.name.localeCompare(b.name));
@@ -54,6 +54,7 @@ function bots(s) {
   const r = s.rounds.find((x) => x.id === s.cur);
   if (r?.status !== 'open') return;
   for (const p of people(s)) {
+    if (p.id === 'p1' && r.part === 2) continue; // Henrik's baby wakes up during the listening age part
     if (p.id === 'p9' || r.ans[p.id] || Math.random() > 0.3) continue;
     if (r.part === 1) r.ans[p.id] = { player_id: mix(Math.random() < 0.35 ? Object.values(r.owners)[0] : r.ids)[0] };
     else {
@@ -62,10 +63,11 @@ function bots(s) {
     }
   }
 }
-// The answer comes out by itself once everyone has answered.
+// The answer comes out by itself once everyone who isn't away has answered.
 function settle(s) {
   const r = s.rounds.find((x) => x.id === s.cur);
-  if (r?.status === 'open' && people(s).every((p) => r.ans[p.id])) r.status = 'revealed';
+  if (r?.status === 'open') s.away = s.away.filter((p) => !r.ans[p]);
+  if (r?.status === 'open' && people(s).every((p) => r.ans[p.id] || s.away.includes(p.id))) r.status = 'revealed';
 }
 function view(s) {
   bots(s); settle(s); save(s);
@@ -74,8 +76,8 @@ function view(s) {
   const done = s.rounds.filter((x) => x.status === 'revealed');
   return {
     phase: s.phase,
-    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: s.none } : null,
-    players: ps.map((p) => ({ ...p, here: p.id !== 'p5' || s.phase !== 'lobby' })),
+    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: s.none, away: s.away.includes('p9') } : null,
+    players: ps.map((p) => ({ ...p, away: s.away.includes(p.id), here: p.id !== 'p5' || s.phase !== 'lobby' })),
     scores: ps.map((p) => ({ player_id: p.id, points: done.reduce((t, x) => t + points(x, x.ans[p.id]), 0) })),
     round: r ? {
       id: r.id, part: r.part, status: r.status, number: same.indexOf(r) + 1, total: same.length, player_ids: r.ids,
@@ -91,6 +93,7 @@ export const demo = {
   join: act((s, name) => { s.name = name; return { id: 'p9', token: 'demo' }; }),
   state: async () => view(load()),
   noPodcast: act((s, me, none) => { s.none = none; if (none) s.sub.podcast = false; }),
+  back: act((s) => { s.away = s.away.filter((p) => p !== 'p9'); }),
   answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; settle(s); }),
   upload: act((s, me, kind) => { s.sub[kind] = true; if (kind === 'podcast') s.none = false; }),
   host: {
@@ -103,7 +106,7 @@ export const demo = {
         phase: v.phase,
         players: v.players.map((p) => ({ ...p, submitted: p.id === 'p9' ? v.me.submitted : Object.fromEntries(KINDS.map((k) => [k, true])), no_podcast: p.id === 'p9' ? s.none : PODS[idx(p)] === null, ready: true })),
         parts: [1, 2, 3, 4, 5].map((part) => { const x = s.rounds.filter((q) => q.part === part); return { part, total: x.length, revealed: x.filter((q) => q.status === 'revealed').length, ready_players: v.players.length }; }),
-        round: r ? { ...v.round, items: undefined, missing: v.players.filter((p) => !r.ans[p.id]).map((p) => p.name) } : null,
+        round: r ? { ...v.round, items: undefined, missing: v.players.filter((p) => !r.ans[p.id] && !p.away).map((p) => p.name) } : null,
       };
     }),
     next: host((s, part) => {
@@ -113,10 +116,10 @@ export const demo = {
       r.status = 'open'; s.cur = r.id; s.phase = 'playing';
       return r.id;
     }),
-    reveal: host((s) => { const r = s.rounds.find((x) => x.id === s.cur); if (r) r.status = 'revealed'; }),
+    reveal: host((s) => { const r = s.rounds.find((x) => x.id === s.cur); if (r?.status === 'open') { r.status = 'revealed'; s.away = people(s).map((p) => p.id).filter((p) => !r.ans[p]); } }),
     finish: host((s) => { s.phase = 'done'; }),
-    lobby: host((s) => { s.phase = 'lobby'; s.cur = null; }),
-    reset: host((s) => { s.rounds = []; s.cur = null; s.phase = 'lobby'; }),
+    lobby: host((s) => { s.phase = 'lobby'; s.cur = null; s.away = []; }),
+    reset: host((s) => { s.rounds = []; s.cur = null; s.phase = 'lobby'; s.away = []; }),
     remove: host(() => { throw new Error('Not possible in practice mode'); }),
   },
 };

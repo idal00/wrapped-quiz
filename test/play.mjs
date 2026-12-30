@@ -33,20 +33,20 @@ try {
   for (const k of ['song', 'age', 'genres', 'artists']) { await p.setInputFiles(`[data-kind=${k}]`, png); await p.waitForSelector(`.file.on [data-kind=${k}]`); }
   await snap(p, 'submit'); await p.click('text=None'); await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
   await h.goto(`${base}#host`); await h.fill('#code', 'demo'); await h.click('text=Open controls'); await h.waitForSelector('.pl'); await snap(h, 'host-lobby');
-  await h.click('text=Start with top songs');
+  await p.reload(); await p.click('text=Start top songs');
   let songs = 0;
   for (;;) {
     await p.waitForSelector('.song'); if (!songs) await snap(p, 'song');
     await p.locator('.nm').nth(songs % N).click(); if (!songs) await snap(h, 'host-open');
     await p.click('[data-do=lock]'); await p.waitForSelector('.ring', { timeout: 60000 }); if (!songs) await snap(p, 'song-answer');
     songs++;
-    await h.waitForSelector('text=/Start listening age|Next song/');
-    if (await h.locator('text=Start listening age').count()) break;
-    await h.click('text=Next song');
+    await p.waitForSelector('text=/Start listening age|Next song$/');
+    if (await p.locator('text=Start listening age').count()) break;
+    await p.click('.stay');
   }
   ok(songs === N - 1, `${N - 1} distinct songs for ${N} players, one shared`);
   for (const [label, name] of [['Start listening age', 'age'], ['Start genres', 'genres'], ['Start artists', 'artists'], ['Start podcasts', 'podcast']]) {
-    await h.click(`text=${label}`);
+    await p.click(`text=${label}`);
     if (name === 'age' || name === 'artists') {
       await p.waitForSelector('.lines');
       const drag = async (from, to) => {
@@ -78,12 +78,17 @@ try {
         await p.click('[data-do=next]');
       }
     }
-    await p.click('text=Lock it in'); await p.waitForSelector('.res', { timeout: 60000 }); await snap(p, `${name}-answer`);
+    await p.click('text=Lock it in');
+    if (name === 'age' && N > 2) {
+      await p.waitForSelector('text=/without Henrik$/', { timeout: 60000 }); await snap(p, 'age-waiting');
+      ok(!(await p.locator('.res').count()), 'the round waits for Henrik');
+      await p.click('text=/without Henrik$/'); await p.click('text=Show the answer now?');
+    }
+    await p.waitForSelector('.res', { timeout: 60000 }); await snap(p, `${name}-answer`);
   }
-  await snap(h, 'host-end'); await h.click('text=Show the final scores'); await p.waitForSelector('.scores'); await snap(p, 'scores');
+  await snap(h, 'host-end'); await p.click('text=Show the final scores'); await p.waitForSelector('.scores'); await snap(p, 'scores');
   ok((await p.locator('.scores li').count()) === N, `${N} players on the scoreboard`);
   await p.reload(); await p.waitForSelector('.scores'); ok(true, 'reload keeps the player');
-  ok(true, 'every answer came out without the host');
   ok(!errs.length, `no page errors ${errs.join('; ')}`);
 } catch (e) { console.error(e.message, errs); await p.screenshot({ path: '/tmp/fail-p.png' }); await h.screenshot({ path: '/tmp/fail-h.png' }); process.exitCode = 1; }
 await b.close(); srv.close();
