@@ -224,8 +224,8 @@ function hostScreen() {
   } else {
     const it = r.part === 1 ? st?.round?.id === r.id && st.round.items[0] : null;
     const spot = it ? `<a class="spot" href="https://open.spotify.com/track/${encodeURIComponent(it.song_id)}" target="_blank" rel="noopener">Play ${esc(it.title || 'the song')}</a>` : '';
-    head = `<div class="n"><b>${r.guess_count}</b><h1>of ${hs.players.length} have answered</h1></div>${spot}${r.status === 'open' && r.missing.length ? `<p style="margin-top:12px">Waiting for ${esc(and(r.missing))}</p>` : ''}`;
-    if (r.status === 'open') main = '<button class="big yel" data-do="reveal">Show the answer</button>';
+    head = `<div class="n"><b>${r.guess_count}</b><h1>of ${hs.players.length} have answered</h1></div>${spot}${r.status === 'open' && r.missing.length ? `<p style="margin-top:12px">Waiting for ${esc(and(r.missing))}. The answer shows when everyone has answered.</p>` : ''}`;
+    if (r.status === 'open') main = '<button class="big yel" data-do="reveal">Show the answer now</button>';
     else if (cur.revealed < cur.total) main = `<button class="big yel" data-do="part" data-part="${r.part}">Next song</button>`;
     else if (nextPart) main = `<button class="big yel" data-do="part" data-part="${nextPart.part}">Start ${PARTS[nextPart.part][0].toLowerCase()}</button>`;
     else main = '<button class="big yel" data-do="finish">Show the final scores</button>';

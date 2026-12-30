@@ -37,11 +37,11 @@ try {
   let songs = 0;
   for (;;) {
     await p.waitForSelector('.song'); if (!songs) await snap(p, 'song');
-    await p.locator('.nm').nth(songs % N).click(); await p.click('[data-do=lock]'); await p.waitForSelector('text=Locked in');
-    if (!songs) { await snap(p, 'song-locked'); await snap(h, 'host-open'); }
-    await h.click('text=Show the answer'); await p.waitForSelector('.ring'); if (!songs) await snap(p, 'song-answer');
+    await p.locator('.nm').nth(songs % N).click(); if (!songs) await snap(h, 'host-open');
+    await p.click('[data-do=lock]'); await p.waitForSelector('.ring', { timeout: 60000 }); if (!songs) await snap(p, 'song-answer');
     songs++;
-    if (await h.waitForSelector('text=Start listening age', { timeout: 700 }).catch(() => null)) break;
+    await h.waitForSelector('text=/Start listening age|Next song/');
+    if (await h.locator('text=Start listening age').count()) break;
     await h.click('text=Next song');
   }
   ok(songs === N - 1, `${N - 1} distinct songs for ${N} players, one shared`);
@@ -78,12 +78,12 @@ try {
         await p.click('[data-do=next]');
       }
     }
-    await p.click('text=Lock it in'); await p.waitForSelector('text=Locked in');
-    await h.click('text=Show the answer'); await p.waitForSelector('.res'); await snap(p, `${name}-answer`);
+    await p.click('text=Lock it in'); await p.waitForSelector('.res', { timeout: 60000 }); await snap(p, `${name}-answer`);
   }
   await snap(h, 'host-end'); await h.click('text=Show the final scores'); await p.waitForSelector('.scores'); await snap(p, 'scores');
   ok((await p.locator('.scores li').count()) === N, `${N} players on the scoreboard`);
   await p.reload(); await p.waitForSelector('.scores'); ok(true, 'reload keeps the player');
+  ok(true, 'every answer came out without the host');
   ok(!errs.length, `no page errors ${errs.join('; ')}`);
 } catch (e) { console.error(e.message, errs); await p.screenshot({ path: '/tmp/fail-p.png' }); await h.screenshot({ path: '/tmp/fail-h.png' }); process.exitCode = 1; }
 await b.close(); srv.close();

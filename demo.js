@@ -62,8 +62,13 @@ function bots(s) {
     }
   }
 }
+// The answer comes out by itself once everyone has answered.
+function settle(s) {
+  const r = s.rounds.find((x) => x.id === s.cur);
+  if (r?.status === 'open' && people(s).every((p) => r.ans[p.id])) r.status = 'revealed';
+}
 function view(s) {
-  bots(s); save(s);
+  bots(s); settle(s); save(s);
   const ps = people(s), r = s.rounds.find((x) => x.id === s.cur);
   const same = r ? s.rounds.filter((x) => x.part === r.part) : [];
   const done = s.rounds.filter((x) => x.status === 'revealed');
@@ -86,7 +91,7 @@ export const demo = {
   join: act((s, name) => { s.name = name; return { id: 'p9', token: 'demo' }; }),
   state: async () => view(load()),
   noPodcast: act((s, me, none) => { s.none = none; if (none) s.sub.podcast = false; }),
-  answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; }),
+  answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; settle(s); }),
   upload: act((s, me, kind) => { s.sub[kind] = true; if (kind === 'podcast') s.none = false; }),
   host: {
     login: async (c) => c === 'demo',
