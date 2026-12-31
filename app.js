@@ -11,8 +11,9 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(PRE + k) : localStorage.setItem(PRE + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
-const KINDS = [['song', 'Top song'], ['age', 'Listening age'], ['genres', 'Top 5 genres'], ['artists', 'Number of artists'], ['podcast', 'Top podcast']];
-const PARTS = { 1: ['Top songs', 'green', '#62D2B5'], 2: ['Listening age', 'blue', '#7FCBEA'], 3: ['Genres', 'lilac', '#C8A6F0'], 4: ['Artists', 'pink', '#FFA3BE'], 5: ['Podcasts', 'lemon', '#FFE07A'] };
+const KINDS = [['song', 'Top song'], ['age', 'Listening age'], ['place', 'Listening place'], ['artists', 'Number of artists'], ['podcast', 'Top podcast']];
+const NONE = { place: 'no_place', podcast: 'no_podcast' }; // things Wrapped doesn't show for everyone
+const PARTS = { 1: ['Top songs', 'green', '#62D2B5'], 2: ['Listening age', 'blue', '#7FCBEA'], 3: ['Listening place', 'lilac', '#C8A6F0'], 4: ['Artists', 'pink', '#FFA3BE'], 5: ['Podcasts', 'lemon', '#FFE07A'] };
 const COLS = ['#4A1237', '#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF'];
 const BARS = ['#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF', '#62D2B5', '#7FCBEA', '#C8A6F0', '#FFA3BE', '#FFC21A', '#FFFFFF'];
 
@@ -34,6 +35,7 @@ const isHost = () => location.hash === '#host';
 const nameOf = (id) => st.players.find((p) => p.id === id)?.name ?? '?';
 const and = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const few = (r) => (r.player_ids.length < 5 ? ' few' : '');
+const noneText = (part) => (part === 3 ? 'No listening place' : 'No podcast');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const img = (u) => (/^(https:\/\/|data:image\/)/.test(u || '') ? u : null);
 const svg = (w, h, inner, ratio = '') => `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}" ${ratio}>${inner}</svg>`;
@@ -75,7 +77,7 @@ function joinScreen() {
 }
 
 function missingKinds() {
-  return KINDS.filter(([k]) => !st.me.submitted[k] && !(k === 'podcast' && st.me.no_podcast));
+  return KINDS.filter(([k]) => !st.me.submitted[k] && !st.me[NONE[k]]);
 }
 
 function submitScreen() {
@@ -83,7 +85,7 @@ function submitScreen() {
   const rows = KINDS.map(([k, label]) => {
     const on = st.me.submitted[k];
     const text = uploading[k] ? 'Sending' : on ? 'Added' : 'Add';
-    const none = k === 'podcast' ? `<button type="button" class="mini ${st.me.no_podcast ? 'on' : ''}" data-do="nopod" aria-pressed="${!!st.me.no_podcast}">None</button>` : '';
+    const none = NONE[k] ? `<button type="button" class="mini ${st.me[NONE[k]] ? 'on' : ''}" data-do="none" data-id="${k}" aria-label="No ${label.toLowerCase()}" aria-pressed="${!!st.me[NONE[k]]}">None</button>` : '';
     return `<div class="row"><span>${label}</span>${none}<label class="file ${on ? 'on' : ''}">${text}<input type="file" accept="image/*" data-kind="${k}" aria-label="${label}, screenshot"></label></div>`;
   }).join('');
   return `<div class="s pink submit"><div class="bars"></div>${hostLink()}<h1>Share your Wrapped</h1>
@@ -138,16 +140,17 @@ function matchScreen() {
 }
 
 function swipeScreen() {
-  const r = st.round, pick = draft.pick, i = draft.i, gen = r.part === 3, n = r.items.length;
+  const r = st.round, pick = draft.pick, i = draft.i, place = r.part === 3, n = r.items.length;
   const count = (it) => Object.values(pick).filter((k) => k === it.key).length;
   let art, cards;
-  if (gen) {
-    art = COLS.map((c, k) => { const a = k * 22, b = a + 22.5, p = k * 48, q = p + 48.5; return `<path d="M0 ${a}C50 ${a} 40 ${p} 96 ${p}H390V${q}H96C40 ${q} 50 ${b} 0 ${b}Z" fill="${c}"/>`; }).join('');
-    cards = r.items.map((it, k) => `<ol aria-hidden="${k !== i}">${it.genres.map((g, x) => `<li class="${g.length > 24 ? 'l' : g.length > 17 ? 'm' : ''}"><i>${x + 1}</i><span>${esc(g)}</span></li>`).join('')}</ol>`).join('');
+  if (place) {
+    // a striped doorway into the place
+    art = COLS.map((c, k) => { const q = 64 - k * 9; return `<path d="M${88 - q} 240V${86}A${q} ${q} 0 0 1 ${88 + q} 86V240Z" fill="${c}"/>`; }).join('') + '<path d="M69 240V86A19 19 0 0 1 107 86V240Z" fill="#4A1237"/>';
+    cards = r.items.map((it, k) => `<div class="card" aria-hidden="${k !== i}"><div><b class="${(it.title || '').length > 34 ? 'l' : ''}">${it.none ? noneText(3) : esc(it.title)}</b><small>Pick ${it.capacity}</small></div></div>`).join('');
   } else {
     art = COLS.map((c, k) => { const q = 110 - k * 10; return `<path d="M0 ${115 - q}H251A${q} ${q} 0 0 1 251 ${115 + q}H0" fill="none" stroke="${c}" stroke-width="10.5"/>`; }).join('');
     cards = r.items.map((it, k) => `<div class="card" aria-hidden="${k !== i}">${img(it.image) ? `<img class="cov" draggable="false" src="${esc(img(it.image))}" alt="">` : `<div class="cov">${svg(60, 60, it.none ? '<path d="M14 14L46 46M46 14L14 46" stroke="#4A1237" stroke-width="7" stroke-linecap="round"/>' : '<circle cx="30" cy="30" r="26" fill="#DE2F26"/><circle cx="30" cy="30" r="17" fill="#FFC21A"/><circle cx="30" cy="30" r="7" fill="#4A1237"/>', 'width="76"')}</div>`}
-      <div><b class="${(it.title || '').length > 24 ? 'l' : ''}">${it.none ? 'No podcast' : esc(it.title)}</b><small>Pick ${it.capacity}</small></div></div>`).join('');
+      <div><b class="${(it.title || '').length > 24 ? 'l' : ''}">${it.none ? noneText(5) : esc(it.title)}</b><small>Pick ${it.capacity}</small></div></div>`).join('');
   }
   const dots = r.items.map((it, k) => `<i class="${k === i ? 'cur' : ''} ${count(it) >= it.capacity ? 'full' : ''}"></i>`).join('');
   const names = st.players.filter((p) => r.player_ids.includes(p.id)).map((p) => {
@@ -156,10 +159,10 @@ function swipeScreen() {
     return `<button class="nm ${on ? 'on' : used ? 'used' : ''}" aria-pressed="${on}" data-do="assign" data-id="${p.id}">${esc(p.name)}${used ? `<b>${tag}</b>` : ''}</button>`;
   }).join('');
   const arrow = (d, l, dis) => `<button data-do="${d}" aria-label="${l}" ${dis ? 'disabled' : ''}>${svg(24, 24, `<path d="${d === 'prev' ? 'M15 4L7 12L15 20' : 'M9 4L17 12L9 20'}" fill="none" stroke="#4A1237" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`, 'width="24"')}</button>`;
-  return `<div class="s ${PARTS[r.part][1]}"><p class="k">${gen ? 'List' : 'Podcast'} ${i + 1} of ${n}</p>${code ? '<button class="link hostlink" style="right:104px" data-do="tohost">Controls</button>' : ''}
+  return `<div class="s ${PARTS[r.part][1]}"><p class="k">${place ? 'Place' : 'Podcast'} ${i + 1} of ${n}</p>${code ? '<button class="link hostlink" style="right:104px" data-do="tohost">Controls</button>' : ''}
     <div class="nav">${arrow('prev', 'Previous', i === 0)}${arrow('next', 'Next', i === n - 1)}</div>
-    <div class="car ${gen ? 'gen' : 'pod'}" style="--h:clamp(164px,28dvh,240px)" data-car>${svg(390, gen ? 240 : 230, art, 'preserveAspectRatio="none"')}<div class="view"><div class="track">${cards}</div></div></div>
-    <div class="dots" aria-hidden="true">${dots}</div><h1>${gen ? 'Whose top genres?' : 'Whose top podcast?'}</h1><div class="names${few(st.round)}">${names}</div>
+    <div class="car ${place ? 'place' : 'pod'}" style="--h:clamp(164px,28dvh,240px)" data-car>${svg(390, place ? 240 : 230, art, place ? 'preserveAspectRatio="xMinYMin slice"' : 'preserveAspectRatio="none"')}<div class="view"><div class="track">${cards}</div></div></div>
+    <div class="dots" aria-hidden="true">${dots}</div><h1>${place ? 'Whose place is this?' : 'Whose top podcast?'}</h1><div class="names${few(st.round)}">${names}</div>
     <div class="end">${lockButton(r.player_ids.length - Object.keys(pick).length, 'match', 'Lock it in')}</div></div>`;
 }
 
@@ -179,7 +182,7 @@ function answerScreen() {
     const o = own(it), ok = r.player_ids.filter((p) => pick[p] === it.key && o.includes(p));
     const guess = r.player_ids.filter((p) => pick[p] === it.key);
     const note = ok.length === it.capacity ? 'You got it' : guess.length ? `You said ${esc(and(guess.map(nameOf)))}` : 'No answer';
-    const names = `<div class="g"><b>${esc(o.length > it.capacity ? o.map(nameOf).join(' / ') : and(o.map(nameOf)))}</b>${r.part === 3 ? `${esc(it.genres.join(', '))}<br>` : r.part === 5 ? `${it.none ? 'No podcast' : esc(it.title)}<br>` : ''}${note}</div>`;
+    const names = `<div class="g"><b>${esc(o.length > it.capacity ? o.map(nameOf).join(' / ') : and(o.map(nameOf)))}</b>${r.part === 3 || r.part === 5 ? `${it.none ? noneText(r.part) : esc(it.title)}<br>` : ''}${note}</div>`;
     const lead = r.part === 2 || r.part === 4 ? `<span class="v">${it.value}</span>` : img(it.image) ? `<img src="${esc(img(it.image))}" alt="">` : '';
     return `<li class="${ok.length === it.capacity ? 'ok' : ''}">${lead}${names}</li>`;
   }).join('');
@@ -247,7 +250,7 @@ function hostScreen() {
   }
   const sure = (k, label, ask) => `<button class="link" data-do="${k}">${confirmKey === k ? ask : label}</button>`;
   const people = hs.phase === 'lobby' ? `<ul class="pl">${hs.players.map((p) => {
-    const n = KINDS.filter(([k]) => p.submitted[k] || (k === 'podcast' && p.no_podcast)).length;
+    const n = KINDS.filter(([k]) => p.submitted[k] || p[NONE[k]]).length;
     return `<li><span>${esc(p.name)}</span><small>${p.ready ? 'Ready' : `${n} of 5 sent`}</small>${`<button class="link" data-do="remove" data-id="${p.id}">${confirmKey === `remove${p.id}` ? 'Sure?' : 'Remove'}</button>`}</li>`;
   }).join('')}</ul>` : '';
   return `<div class="s dark host scroll" style="overflow-y:auto"><div class="bars"></div><p class="k">Controls</p>${head}${main ? `<div class="now">${main}</div>` : ''}<div class="parts">${parts}</div>${people}
@@ -340,7 +343,7 @@ function sure(k, fn) {
 const actions = {
   tohost() { location.hash = '#host'; },
   toplayer() { location.hash = ''; },
-  nopod() { run(() => api.noPodcast(me, !st.me.no_podcast)); },
+  none(el) { const k = el.dataset.id; run(() => api.none(me, k, !st.me[NONE[k]])); },
   submitted() { store.set('submitted', true); editing = false; },
   edit() { editing = true; },
   pick(el) { draft.pick = { player_id: el.dataset.id }; draft.sent = false; keep(); },

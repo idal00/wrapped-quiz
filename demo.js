@@ -1,18 +1,18 @@
 // Practice mode (?demo): a fake server in localStorage with nine simulated guests. Host code: demo
 // ?demo=4 plays with four people in all (2 to 10, default 10).
 const SIZE = Math.min(10, Math.max(2, +new URLSearchParams(location.search).get('demo') || 10));
-const K = `wq-demo-${SIZE}`;
+const K = `wq-demo2-${SIZE}`;
 const N = ['Emil', 'Henrik', 'Ingrid', 'Jonas', 'Liv', 'Mats', 'Oskar', 'Sara', 'Thea', 'You'];
 const SONGS = ['Midnight Ferry', 'Paper Moonlight', 'Sugar on the Dashboard', 'Northbound', 'Velvet Static', 'Two Left Shoes', 'Kitchen Disco', 'Slow Neon', 'Glasshouse', 'Midnight Ferry'];
 const ARTISTS = ['The Paper Lanterns', 'Astrid Vale', 'Dash & Co', 'Polar Night Club', 'Mono Mia', 'The Odd Socks', 'Casa Blå', 'Lumen', 'Ferns', 'The Paper Lanterns'];
 const AGES = [22, 63, 19, 34, 27, 78, 42, 34, 56, 31];
 const COUNTS = [1290, 214, 2318, 702, 388, 1655, 861, 3472, 547, 1043];
 const PODS = ['Brain Soup', 'Murder on Mondays', 'The Long Way Home', null, 'History After Dark', 'Brain Soup', 'Fjord and Found', 'The Kitchen Table', null, 'Two Idiots, One Map'];
-const G = ['Indie pop,Synthwave,Norwegian rap,Disco,Folk rock', 'Metal,Doom metal,Hard rock,Grunge,Prog rock', 'Jazz,Bossa nova,Soul,Neo soul,Funk', 'Pop,Dance pop,Hyperpop,Europop,Synthpop', 'Techno,Deep house,Trance,Drum and bass,Ambient', 'Country,Americana,Bluegrass,Folk,Singer-songwriter', 'Hip hop,Trap,R&B,Afrobeats,Drill', 'Classical,Film music,Opera,Choral,Piano', 'Punk,Ska,Emo,Pop punk,Garage rock', 'Schlager,Musicals,Christmas,Children’s music,Eurodance'].map((x) => x.split(','));
-const KINDS = ['song', 'age', 'genres', 'artists', 'podcast'];
+const PLACES = ['A rooftop party', 'A subway platform at midnight', 'A century-old library', 'A rooftop party', null, 'A kitchen right out of a rom-com', 'An attic with whatever just moved behind you', 'The passenger seat on aux duty', 'The last video shop on Earth', 'An open field with no cell service'];
+const KINDS = ['song', 'age', 'place', 'artists', 'podcast'];
 const mix = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
 const key = () => Math.random().toString(36).slice(2, 10);
-const fresh = () => ({ phase: 'lobby', sub: {}, none: false, name: null, rounds: [], cur: null, n: 1, away: [] });
+const fresh = () => ({ phase: 'lobby', sub: {}, none: {}, name: null, rounds: [], cur: null, n: 1, away: [] });
 const load = () => JSON.parse(localStorage.getItem(K) || 'null') || fresh();
 const save = (s) => localStorage.setItem(K, JSON.stringify(s));
 const people = (s) => N.map((n, i) => ({ id: 'p' + i, name: i === 9 ? s.name || 'You' : n })).filter((p) => (p.id === 'p9' ? s.name : idx(p) < SIZE - 1)).sort((a, b) => a.name.localeCompare(b.name));
@@ -35,10 +35,8 @@ function prepare(s, part) {
     const v = part === 2 ? AGES : COUNTS;
     items = ps.map((p) => ({ key: key(), value: v[idx(p)], capacity: 1 })).sort((a, b) => a.value - b.value);
     items.forEach((it) => { owners[it.key] = ps.filter((p) => v[idx(p)] === it.value).map((p) => p.id); });
-  } else if (part === 3) {
-    items = mix(ps).map((p) => { const k = key(); owners[k] = [p.id]; return { key: k, genres: G[idx(p)], capacity: 1 }; });
   } else {
-    const pod = (p) => (p.id === 'p9' && s.none ? null : PODS[idx(p)]);
+    const pod = (p) => (p.id === 'p9' && s.none[part === 3 ? 'place' : 'podcast'] ? null : (part === 3 ? PLACES : PODS)[idx(p)]);
     const names = mix([...new Set(ps.map(pod).filter(Boolean))]);
     if (ps.some((p) => !pod(p))) names.push(null);
     items = names.map((t) => { const k = key(), o = ps.filter((p) => pod(p) === t).map((p) => p.id); owners[k] = o; return { key: k, title: t, image: null, none: !t, capacity: o.length }; });
@@ -76,7 +74,7 @@ function view(s) {
   const done = s.rounds.filter((x) => x.status === 'revealed');
   return {
     phase: s.phase,
-    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: s.none, away: s.away.includes('p9') } : null,
+    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: !!s.none.podcast, no_place: !!s.none.place, away: s.away.includes('p9') } : null,
     players: ps.map((p) => ({ ...p, away: s.away.includes(p.id), here: p.id !== 'p5' || s.phase !== 'lobby' })),
     scores: ps.map((p) => ({ player_id: p.id, points: done.reduce((t, x) => t + points(x, x.ans[p.id]), 0) })),
     round: r ? {
@@ -92,10 +90,10 @@ const host = (f) => act((s, c, ...a) => { if (c !== 'demo') throw new Error('Wro
 export const demo = {
   join: act((s, name) => { s.name = name; return { id: 'p9', token: 'demo' }; }),
   state: async () => view(load()),
-  noPodcast: act((s, me, none) => { s.none = none; if (none) s.sub.podcast = false; }),
+  none: act((s, me, kind, none) => { s.none[kind] = none; if (none) s.sub[kind] = false; }),
   back: act((s) => { s.away = s.away.filter((p) => p !== 'p9'); }),
   answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; settle(s); }),
-  upload: act((s, me, kind) => { s.sub[kind] = true; if (kind === 'podcast') s.none = false; }),
+  upload: act((s, me, kind) => { s.sub[kind] = true; s.none[kind] = false; }),
   host: {
     login: async (c) => c === 'demo',
     state: host((s) => {
@@ -104,7 +102,7 @@ export const demo = {
       const r = s.rounds.find((x) => x.id === s.cur);
       return {
         phase: v.phase,
-        players: v.players.map((p) => ({ ...p, submitted: p.id === 'p9' ? v.me.submitted : Object.fromEntries(KINDS.map((k) => [k, true])), no_podcast: p.id === 'p9' ? s.none : PODS[idx(p)] === null, ready: true })),
+        players: v.players.map((p) => ({ ...p, submitted: p.id === 'p9' ? v.me.submitted : Object.fromEntries(KINDS.map((k) => [k, true])), no_podcast: p.id === 'p9' ? !!s.none.podcast : PODS[idx(p)] === null, no_place: p.id === 'p9' ? !!s.none.place : PLACES[idx(p)] === null, ready: true })),
         parts: [1, 2, 3, 4, 5].map((part) => { const x = s.rounds.filter((q) => q.part === part); return { part, total: x.length, revealed: x.filter((q) => q.status === 'revealed').length, ready_players: v.players.length }; }),
         round: r ? { ...v.round, items: undefined, missing: v.players.filter((p) => !r.ans[p.id] && !p.away).map((p) => p.name) } : null,
       };

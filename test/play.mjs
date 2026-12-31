@@ -30,8 +30,8 @@ const png = { name: 's.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0
 try {
   await p.goto(base); await p.waitForSelector('#name'); await snap(p, 'join');
   await p.fill('#name', 'Nora'); await p.click('text=Join in'); await p.waitForSelector('.rows');
-  for (const k of ['song', 'age', 'genres', 'artists']) { await p.setInputFiles(`[data-kind=${k}]`, png); await p.waitForSelector(`.file.on [data-kind=${k}]`); }
-  await snap(p, 'submit'); await p.click('text=None'); await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
+  for (const k of ['song', 'age', 'place', 'artists']) { await p.setInputFiles(`[data-kind=${k}]`, png); await p.waitForSelector(`.file.on [data-kind=${k}]`); }
+  await snap(p, 'submit'); await p.click('[data-do=none][data-id=podcast]'); await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
   await h.goto(`${base}#host`); await h.fill('#code', 'demo'); await h.click('text=Open controls'); await h.waitForSelector('.pl'); await snap(h, 'host-lobby');
   await p.reload(); await p.click('text=Start top songs');
   let songs = 0;
@@ -45,7 +45,7 @@ try {
     await p.click('.stay');
   }
   ok(songs === N - 1, `${N - 1} distinct songs for ${N} players, one shared`);
-  for (const [label, name] of [['Start listening age', 'age'], ['Start genres', 'genres'], ['Start artists', 'artists'], ['Start podcasts', 'podcast']]) {
+  for (const [label, name] of [['Start listening age', 'age'], ['Start listening place', 'place'], ['Start artists', 'artists'], ['Start podcasts', 'podcast']]) {
     await p.click(`text=${label}`);
     if (name === 'age' || name === 'artists') {
       await p.waitForSelector('.lines');
@@ -69,10 +69,10 @@ try {
       await p.mouse.move(c.x + 250, c.y + 100); await p.mouse.down(); await p.mouse.move(c.x + 120, c.y + 100, { steps: 5 }); await p.mouse.up();
       await p.waitForTimeout(400); ok(/ 2 of /.test(await p.locator('.k').first().innerText()), `${name}: swiped to the second card`);
       await snap(p, name);
-      if (name === 'podcast') { while (await p.locator('[data-do=next]').isEnabled()) await p.click('[data-do=next]'); await snap(p, 'podcast-none'); }
+      { while (await p.locator('[data-do=next]').isEnabled()) await p.click('[data-do=next]'); await snap(p, `${name}-none`); }
       while (await p.locator('[data-do=prev]').isEnabled()) await p.click('[data-do=prev]');
       for (;;) {
-        const cap = name === 'podcast' ? +(await p.locator('.card[aria-hidden=false] small').innerText()).slice(5) : 1;
+        const cap = +(await p.locator('.card[aria-hidden=false] small').innerText()).slice(5);
         while ((await p.locator('.nm.on').count()) < cap) await p.locator('.nm:not(.on):not(.used)').first().click();
         if (await p.locator('[data-do=next]').isDisabled()) break;
         await p.click('[data-do=next]');

@@ -85,10 +85,7 @@ input[type=text],input[type=password]{width:100%;height:56px;margin-top:6px;bord
 .track{display:flex;height:100%}
 .track.go{transition:transform .25s ease-out}
 .track>*{flex:none;width:100%;height:100%}
-.gen .view{left:23%;right:0;top:0;bottom:0}
-.gen li{height:20%;display:flex;align-items:center;gap:12px;padding-right:12px;font-weight:800;font-size:22px;letter-spacing:-.02em;line-height:1}
-.gen li:nth-child(-n+2){color:#fff}
-.gen li.m{font-size:18px}.gen li.l{font-size:15px}.gen li i{font-style:normal;width:16px;flex:none;font-size:22px}
+.place .view{left:42%;right:0;top:0;bottom:0}.place .card{padding:0 20px 0 4px}.place .card b{font-size:27px}.place .card b.l{font-size:22px}
 .pod .view{left:0;right:22%;top:21.7%;bottom:21.7%;border-radius:0 65px 65px 0}
 .card{display:flex;align-items:center;gap:12px;padding:0 14px 0 24px}
 .cov{width:112px;height:112px;border:3px solid var(--ink);border-radius:10px;flex:none;object-fit:cover;background:#fff;display:grid;place-items:center;overflow:hidden}
