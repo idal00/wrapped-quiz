@@ -6,9 +6,21 @@ const api = DEMO ? demo : live;
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
 const PRE = DEMO ? `wq-demo${new URLSearchParams(location.search).get('demo')}-` : 'wq-';
+// A personal link (#as=id.token) signs one tab in as that player, without touching the other tabs.
+function takeLink() {
+  const m = /^#as=([0-9a-f-]{36})\.([0-9a-f-]{36})$/.exec(location.hash);
+  if (!m) return false;
+  Object.keys(sessionStorage).filter((k) => k.startsWith(PRE)).forEach((k) => sessionStorage.removeItem(k));
+  sessionStorage.setItem(`${PRE}tab`, '1');
+  sessionStorage.setItem(`${PRE}me`, JSON.stringify({ id: m[1], token: m[2] }));
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+takeLink();
+const box = sessionStorage.getItem(`${PRE}tab`) ? sessionStorage : localStorage;
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(PRE + k)); } catch { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(PRE + k) : localStorage.setItem(PRE + k, JSON.stringify(v)); } catch { /* private mode */ } },
+  get(k) { try { return JSON.parse(box.getItem(PRE + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? box.removeItem(PRE + k) : box.setItem(PRE + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
 // Three screenshots cover everything: each Wrapped card shows one or two of the five things.
@@ -484,7 +496,7 @@ app.addEventListener('pointerup', release);
 app.addEventListener('pointercancel', release);
 
 window.addEventListener('storage', () => { code = store.get('host'); }); // the code was entered in another tab
-window.addEventListener('hashchange', () => { app.scrollTop = 0; render(); pull(); });
+window.addEventListener('hashchange', () => { if (takeLink()) { location.reload(); return; } app.scrollTop = 0; render(); pull(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 setInterval(() => { if (!document.hidden) pull(); }, 2000);
 render();
