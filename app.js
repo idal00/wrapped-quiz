@@ -25,6 +25,7 @@ let draft = null;     // { round, pick, i, sent }
 let sel = null;       // selected name in a sliding round
 let busy = false;     // a finger is down
 let editing = false;  // back on the submit form after finishing it
+let ranking = false;  // looking at the full ranking after the winner
 let uploading = {};
 let confirmKey = null;
 let last = '';
@@ -52,7 +53,7 @@ function nextStep() {
   const r = hs.round, cur = hs.phase === 'playing' && r ? hs.parts.find((p) => p.part === r.part) : null;
   if (cur && cur.revealed < cur.total) return ['Next song', `data-do="part" data-part="${r.part}"`];
   const p = hs.parts.find((x) => !x.total || x.revealed < x.total);
-  if (!p) return ['Show the final scores', 'data-do="finish"'];
+  if (!p) return ['Show the winner', 'data-do="finish"'];
   return [`Start ${PARTS[p.part][0].toLowerCase()}`, `data-do="part" data-part="${p.part}"`];
 }
 const nextButton = (cls = '') => { const [label, attr] = nextStep(); return `<button class="big yel ${cls}" ${attr}>${label}</button>`; };
@@ -190,12 +191,25 @@ function answerScreen() {
     <ul class="res">${rows}</ul><div class="end"><div class="mine"><b>${plural(total, 'point')} so far</b><i>+${mine}</i></div></div>${nextHere()}</div>`;
 }
 
+const ranked = () => st.players.map((p) => ({ ...p, v: st.scores.find((x) => x.player_id === p.id)?.points ?? 0 })).sort((a, b) => b.v - a.v);
+
+function winScreen() {
+  const sc = ranked(), top = sc[0]?.v || 0, win = top ? sc.filter((p) => p.v === top) : [];
+  const mine = sc.find((p) => p.id === st.me.id)?.v ?? 0, place = 1 + sc.filter((p) => p.v > mine).length;
+  const iWon = win.some((p) => p.id === st.me.id);
+  const names = win.length ? and(win.map((p) => p.name)) : 'Nobody';
+  const size = names.length > 34 ? 'xs' : names.length > 18 ? 's2' : names.length > 8 ? 's1' : '';
+  const mineText = !win.length ? 'No points this time' : iWon ? (win.length > 1 ? 'You share the win!' : 'You won!') : `You came number ${place} with ${plural(mine, 'point')}`;
+  return `<div class="s win"><div class="rays" aria-hidden="true"></div>${hostLink()}
+    <div class="disc"><div><p>${win.length > 1 ? 'The winners are' : 'The winner is'}</p><h1 class="${size}">${esc(names)}</h1><p>${plural(top, 'point')}</p></div></div>
+    <div class="end"><p class="you">${mineText}</p><button class="big" data-do="ranking">See the full ranking</button></div></div>`;
+}
+
 function scoreScreen(final) {
-  const sc = st.players.map((p) => ({ ...p, v: st.scores.find((x) => x.player_id === p.id)?.points ?? 0 })).sort((a, b) => b.v - a.v);
-  const top = sc[0]?.v || 1, win = sc.filter((p) => p.v === sc[0]?.v);
-  const title = win.length > 1 ? `${and(win.map((p) => p.name))} share the win` : `${win[0]?.name ?? 'Nobody'} knows you all`;
-  return `<div class="s dark scores"><p class="k" style="color:#FFC21A">${final ? 'Final scores' : 'Scores so far'}</p>${hostLink()}<h1>${final ? esc(title) : 'Standings'}</h1>
-    <ol>${sc.map((p, i) => `<li style="width:${50 + (50 * p.v) / top}%;background:${BARS[i % 10]};${i % 10 === 0 ? 'color:#fff' : ''}"><span>${esc(p.name)}${p.id === st.me?.id ? ' (you)' : ''}</span><span>${p.v}</span></li>`).join('')}</ol></div>`;
+  const sc = ranked(), top = sc[0]?.v || 1;
+  return `<div class="s dark scores"><p class="k" style="color:#FFC21A">${final ? 'Final scores' : 'Scores so far'}</p>${hostLink()}<h1>${final ? 'The full ranking' : 'Standings'}</h1>
+    <ol>${sc.map((p, i) => `<li style="width:${50 + (50 * p.v) / top}%;background:${BARS[i % 10]};${i % 10 === 0 ? 'color:#fff' : ''}"><span>${esc(p.name)}${p.id === st.me?.id ? ' (you)' : ''}</span><span>${p.v}</span></li>`).join('')}</ol>
+    ${final ? '<div class="end"><button class="big ghost" data-do="ranking">Back to the winner</button></div>' : ''}</div>`;
 }
 
 function syncDraft() {
@@ -209,7 +223,8 @@ function syncDraft() {
 function playerScreen() {
   if (!st) return '<div class="s pink"><p class="k">Loading</p></div>';
   if (!st.me) return joinScreen();
-  if (st.phase === 'done') return scoreScreen(true);
+  if (st.phase === 'done') return ranking ? scoreScreen(true) : winScreen();
+  ranking = false;
   if (st.phase === 'playing' && st.round) {
     if (st.round.status === 'revealed') return answerScreen();
     syncDraft();
@@ -235,7 +250,7 @@ function hostScreen() {
   }).join('');
   let head, main;
   if (hs.phase === 'done') {
-    head = '<h1 style="margin-top:10px">The final scores are showing</h1>';
+    head = '<h1 style="margin-top:10px">The winner is showing</h1>';
     main = '';
   } else if (!playing) {
     const ready = hs.players.filter((p) => p.ready).length;
@@ -350,6 +365,7 @@ const actions = {
   assign(el) { assign(el.dataset.id); },
   prev() { step(-1); },
   next() { step(1); },
+  ranking() { ranking = !ranking; },
   unlock() { draft.sent = false; keep(); },
   lock() {
     draft.sent = true; keep();

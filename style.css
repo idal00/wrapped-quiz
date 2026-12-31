@@ -111,6 +111,16 @@ input[type=text],input[type=password]{width:100%;height:56px;margin-top:6px;bord
 .scores li{min-height:46px;border-radius:0 27px 27px 0;padding:4px 18px 4px 24px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink);font-weight:800;font-size:20px;letter-spacing:-.02em;line-height:1.1}
 .scores li:first-child{min-height:76px;font-size:30px}
 .scores h1{font-size:42px;margin-top:8px}
+/* winner */
+.win{--bg:#DE2F26;align-items:center}
+.rays{position:absolute;left:50%;top:44%;width:220vmax;height:220vmax;margin:-110vmax;z-index:-1;background:repeating-conic-gradient(var(--red) 0 12deg,var(--org) 12deg 24deg,var(--yel) 24deg 36deg,#fff 36deg 48deg,var(--ink) 48deg 60deg);animation:turn 60s linear infinite}
+.disc{position:absolute;left:50%;top:44%;width:min(86%,56dvh);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:var(--ink);color:#fff;border:14px solid var(--yel);display:grid;place-items:center;text-align:center;animation:pop .7s cubic-bezier(.2,1.5,.4,1) both}
+.disc>div{width:86%}.disc p{font-weight:800;font-size:18px}
+.disc h1{color:var(--yel);font-size:clamp(44px,15vw,64px);margin:8px 0 12px}.disc .s1{font-size:42px}.disc .s2{font-size:32px}.disc .xs{font-size:23px;line-height:1.08}
+.win .end{width:100%}.win .hostlink{background:var(--ink);color:#fff;border-radius:22px;padding:0 16px}
+.you{background:#fff;border:3px solid var(--ink);border-radius:16px;padding:12px;text-align:center;font-weight:800;font-size:19px}
+@keyframes turn{to{rotate:1turn}}
+@keyframes pop{from{scale:0}}
 /* host */
 .host{padding-top:calc(58px + env(safe-area-inset-top))}
 .host .bars{height:calc(36px + env(safe-area-inset-top))}
@@ -123,7 +133,7 @@ input[type=text],input[type=password]{width:100%;height:56px;margin-top:6px;bord
 .pl li{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid #7d4a6b;font-weight:700}.pl li span{flex:1}.pl small{font-size:14px}
 .host .link{color:#fff}.host input{margin-bottom:14px}
 #toast{position:fixed;left:50%;translate:-50% 0;bottom:calc(100px + env(safe-area-inset-bottom));width:min(382px,calc(100% - 32px));background:#000;color:#fff;border-radius:14px;padding:14px 18px;font-weight:700;z-index:50}
-@media(prefers-reduced-motion:reduce){.track.go{transition:none}}
+@media(prefers-reduced-motion:reduce){.rays,.disc{animation:none}.track.go{transition:none}}
 
 .names.few{grid-template-columns:1fr}
 .host .n{gap:14px}

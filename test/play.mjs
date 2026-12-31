@@ -86,9 +86,9 @@ try {
     }
     await p.waitForSelector('.res', { timeout: 60000 }); await snap(p, `${name}-answer`);
   }
-  await snap(h, 'host-end'); await p.click('text=Show the final scores'); await p.waitForSelector('.scores'); await snap(p, 'scores');
+  await snap(h, 'host-end'); await p.click('text=Show the winner'); await p.waitForSelector('.win'); await p.waitForTimeout(800); await snap(p, 'win'); await p.click('text=See the full ranking'); await p.waitForSelector('.scores'); await snap(p, 'scores');
   ok((await p.locator('.scores li').count()) === N, `${N} players on the scoreboard`);
-  await p.reload(); await p.waitForSelector('.scores'); ok(true, 'reload keeps the player');
+  await p.click('text=Back to the winner'); await p.reload(); await p.waitForSelector('.win'); ok(true, 'reload keeps the player');
   ok(!errs.length, `no page errors ${errs.join('; ')}`);
 } catch (e) { console.error(e.message, errs); await p.screenshot({ path: '/tmp/fail-p.png' }); await h.screenshot({ path: '/tmp/fail-h.png' }); process.exitCode = 1; }
 await b.close(); srv.close();
