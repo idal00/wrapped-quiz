@@ -51,6 +51,7 @@ input[type=text],input[type=password]{width:100%;height:56px;margin-top:6px;bord
 /* names */
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 10px;margin-top:14px}
 .nm{position:relative;height:clamp(42px,6.2dvh,52px);border:3px solid var(--ink);border-radius:16px;background:#fff;padding:0 32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm.two,.chip.two{white-space:normal;font-size:15px;line-height:1.05}
 .nm.on{background:var(--ink);color:#fff}.nm.used{background:var(--bg)}
 .nm b{position:absolute;right:7px;top:50%;translate:0 -50%;width:26px;height:26px;line-height:26px;border-radius:13px;background:var(--ink);color:#fff;font-size:15px}
 /* song */

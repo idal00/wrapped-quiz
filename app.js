@@ -1,5 +1,5 @@
 import { api as live } from './api.js';
-import { demo } from './demo.js?v=9';
+import { demo } from './demo.js?v=10';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const api = DEMO ? demo : live;
@@ -59,7 +59,11 @@ let prevShift = null;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const isHost = () => location.hash === '#host';
-const nameOf = (id) => st.players.find((p) => p.id === id)?.name ?? '?';
+// Answer options. Two people who share an account are one option, named "A & B" in label; they still play separately.
+const label = (p) => p.label || p.name;
+const nameOf = (id) => { const p = st.players.find((x) => x.id === id); return p ? label(p) : '?'; };
+const two = (p) => (label(p).includes(' & ') ? ' two' : '');
+const tag = (p) => esc(label(p)).replace(' &#38; ', '<br>&#38; ');
 const and = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const few = (r) => (r.player_ids.length < 5 ? ' few' : '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -133,7 +137,7 @@ function lockButton(left, verb, ready) {
 function songScreen() {
   const r = st.round, it = r.items[0], pick = draft.pick.player_id;
   const names = st.players.filter((p) => r.player_ids.includes(p.id)).map((p) =>
-    `<button class="nm ${pick === p.id ? 'on' : ''}" aria-pressed="${pick === p.id}" data-do="pick" data-id="${p.id}">${esc(p.name)}</button>`).join('');
+    `<button class="nm${two(p)} ${pick === p.id ? 'on' : ''}" aria-pressed="${pick === p.id}" data-do="pick" data-id="${p.id}">${tag(p)}</button>`).join('');
   const title = it.title || 'Mystery song', url = `https://open.spotify.com/track/${encodeURIComponent(it.song_id)}`;
   const cover = img(it.image) ? `<img src="${esc(img(it.image))}" alt="">` : '';
   return `<div class="s green"><p class="k">Song ${r.number} of ${r.total}</p>${hostLink()}<div class="band"></div>
@@ -146,13 +150,13 @@ function songScreen() {
 function matchScreen() {
   const r = st.round, pick = draft.pick;
   const ps = st.players.filter((p) => r.player_ids.includes(p.id));
-  const chip = (p) => `<button class="chip ${sel === p.id ? 'sel' : ''}" aria-pressed="${sel === p.id}" data-chip="${p.id}">${esc(p.name)}</button>`;
+  const chip = (p) => `<button class="chip${two(p)} ${sel === p.id ? 'sel' : ''}" aria-pressed="${sel === p.id}" data-chip="${p.id}">${tag(p)}</button>`;
   const rows = r.items.map((it, i) => {
     const home = ps[i], who = ps.find((p) => pick[p.id] === it.key);
-    const label = `${it.value}${who ? `, ${who.name}` : ', empty'}`;
+    const says = `${it.value}${who ? `, ${label(who)}` : ', empty'}`;
     return `<li class="line"><div>${home && !pick[home.id] ? chip(home) : ''}</div>
       <div class="slot" data-slot="${esc(it.key)}">${who ? chip(who) : ''}</div>
-      <div class="num ${String(it.value).length > 2 ? 'long' : ''}" data-slot="${esc(it.key)}" role="button" tabindex="0" aria-label="${esc(label)}">${it.value}</div></li>`;
+      <div class="num ${String(it.value).length > 2 ? 'long' : ''}" data-slot="${esc(it.key)}" role="button" tabindex="0" aria-label="${esc(says)}">${it.value}</div></li>`;
   }).join('');
   const left = r.player_ids.length - Object.keys(pick).length;
   return `<div class="s match ${PARTS[r.part][1]}"><p class="k">Listening age</p>${hostLink()}
@@ -169,8 +173,8 @@ function swipeScreen() {
   const dots = r.items.map((it, k) => `<i class="${k === i ? 'cur' : ''} ${count(it) >= it.capacity ? 'full' : ''}"></i>`).join('');
   const names = st.players.filter((p) => r.player_ids.includes(p.id)).map((p) => {
     const at = r.items.findIndex((it) => it.key === pick[p.id]), on = at === i, used = at >= 0 && !on;
-    const tag = used ? (r.items[at].none ? '–' : at + 1) : '';
-    return `<button class="nm ${on ? 'on' : used ? 'used' : ''}" aria-pressed="${on}" data-do="assign" data-id="${p.id}">${esc(p.name)}${used ? `<b>${tag}</b>` : ''}</button>`;
+    const at1 = used ? (r.items[at].none ? '–' : at + 1) : '';
+    return `<button class="nm${two(p)} ${on ? 'on' : used ? 'used' : ''}" aria-pressed="${on}" data-do="assign" data-id="${p.id}">${tag(p)}${used ? `<b>${at1}</b>` : ''}</button>`;
   }).join('');
   const arrow = (d, l, dis) => `<button data-do="${d}" aria-label="${l}" ${dis ? 'disabled' : ''}>${svg(24, 24, `<path d="${d === 'prev' ? 'M15 4L7 12L15 20' : 'M9 4L17 12L9 20'}" fill="none" stroke="#4A1237" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`, 'width="24"')}</button>`;
   return `<div class="s ${PARTS[r.part][1]}"><p class="k">Podcast ${i + 1} of ${n}</p>${code ? '<button class="link hostlink" style="right:104px" data-do="tohost">Controls</button>' : ''}

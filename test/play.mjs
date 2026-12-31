@@ -10,7 +10,7 @@ const srv = createServer(async (q, r) => {
   const p = new URL(q.url, 'http://x').pathname;
   try { const f = join(root, p === '/' ? 'index.html' : p); r.setHeader('Content-Type', types[extname(f)] || 'text/plain'); r.end(await readFile(f)); } catch { r.statusCode = 404; r.end(); }
 }).listen(0);
-const N = +(process.env.PLAYERS || 10), last = N - 1;
+const N = +(process.env.PLAYERS || 10), O = N >= 9 ? N - 2 : N, last = O - 1; // O answer options: with nine or ten players, two couples count as one each
 const base = `http://localhost:${srv.address().port}/?demo=${N}`;
 const ok = (c, m) => { if (!c) throw new Error(`FAILED: ${m}`); console.log('ok', m); };
 const b = await chromium.launch();
@@ -37,14 +37,14 @@ try {
   let songs = 0;
   for (;;) {
     await p.waitForSelector('.song'); if (!songs) await snap(p, 'song');
-    await p.locator('.nm').nth(songs % N).click(); if (!songs) await snap(h, 'host-open');
+    await p.locator('.nm').nth(songs % O).click(); if (!songs) await snap(h, 'host-open');
     await p.click('[data-do=lock]'); await p.waitForSelector('.ring', { timeout: 60000 }); if (!songs) await snap(p, 'song-answer');
     songs++;
     await p.waitForSelector('text=/Start listening age|Next song$/');
     if (await p.locator('text=Start listening age').count()) break;
     await p.click('.stay');
   }
-  ok(songs === N - 1, `${N - 1} distinct songs for ${N} players, one shared`);
+  ok(songs === O - 1, `${O - 1} distinct songs for ${N} players, one shared`);
   for (const [label, name] of [['Start listening age', 'age'], ['Start podcasts', 'podcast']]) {
     await p.click(`text=${label}`);
     if (name === 'age') {
@@ -61,7 +61,7 @@ try {
       const second = p.locator('.line>div:first-child [data-chip]').first(), w2 = await second.innerText();
       await drag(second, p.locator('.slot').nth(last)); ok((await text(last)) === w2 && (await p.locator('.slot [data-chip]').count()) === 1, `${name}: replacing sends the first name home`);
       await snap(p, name);
-      for (let i = 0; i < N; i++) if (!(await text(i))) { await p.locator('.line>div:first-child [data-chip]').first().click(); await p.locator('.num').nth(i).click(); }
+      for (let i = 0; i < O; i++) if (!(await text(i))) { await p.locator('.line>div:first-child [data-chip]').first().click(); await p.locator('.num').nth(i).click(); }
     } else {
       await p.waitForSelector('[data-car]');
       const c = await p.locator('[data-car]').boundingBox();

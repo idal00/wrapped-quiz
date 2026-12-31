@@ -1,12 +1,14 @@
 // Practice mode (?demo): a fake server in localStorage with nine simulated guests. Host code: demo
 // ?demo=4 plays with four people in all (2 to 10, default 10).
 const SIZE = Math.min(10, Math.max(2, +new URLSearchParams(location.search).get('demo') || 10));
-const K = `wq-demo3-${SIZE}`;
+const K = `wq-demo4-${SIZE}`;
 const N = ['Emil', 'Henrik', 'Ingrid', 'Jonas', 'Liv', 'Mats', 'Oskar', 'Sara', 'Thea', 'You'];
 const SONGS = ['Midnight Ferry', 'Paper Moonlight', 'Sugar on the Dashboard', 'Northbound', 'Velvet Static', 'Two Left Shoes', 'Kitchen Disco', 'Slow Neon', 'Glasshouse', 'Midnight Ferry'];
 const ARTISTS = ['The Paper Lanterns', 'Astrid Vale', 'Dash & Co', 'Polar Night Club', 'Mono Mia', 'The Odd Socks', 'Casa Blå', 'Lumen', 'Ferns', 'The Paper Lanterns'];
 const AGES = [22, 63, 19, 34, 27, 78, 42, 34, 56, 31];
 const PODS = ['Brain Soup', 'Murder on Mondays', 'The Long Way Home', null, 'History After Dark', 'Brain Soup', 'Fjord and Found', 'The Kitchen Table', null, 'Two Idiots, One Map'];
+// Two couples share an account when nine or ten play: each is one answer option, but all of them play.
+const COUPLE = SIZE >= 9 ? { p2: 'p0', p6: 'p4' } : {};
 const KINDS = ['song', 'age', 'podcast'];
 const mix = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
 const key = () => Math.random().toString(36).slice(2, 10);
@@ -17,7 +19,7 @@ const people = (s) => N.map((n, i) => ({ id: 'p' + i, name: i === 9 ? s.name || 
 const idx = (p) => +p.id.slice(1);
 
 function prepare(s, part) {
-  const ps = people(s);
+  const ps = people(s).filter((p) => !COUPLE[p.id]);
   if (s.rounds.some((r) => r.part === part)) return;
   const add = (items, owners) => s.rounds.push({ id: s.n++, part, status: 'pending', ids: ps.map((p) => p.id), items, owners, ans: {} });
   if (part === 1) {
@@ -73,7 +75,7 @@ function view(s) {
   return {
     phase: s.phase,
     me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: !!s.none.podcast, away: s.away.includes('p9') } : null,
-    players: ps.map((p) => ({ ...p, away: s.away.includes(p.id), here: p.id !== 'p5' || s.phase !== 'lobby' })),
+    players: ps.map((p) => ({ ...p, label: [p, ...ps.filter((q) => COUPLE[q.id] === p.id)].map((q) => q.name).join(' & '), away: s.away.includes(p.id), here: p.id !== 'p5' || s.phase !== 'lobby' })),
     scores: ps.map((p) => ({ player_id: p.id, points: done.reduce((t, x) => t + points(x, x.ans[p.id]), 0) })),
     round: r ? {
       id: r.id, part: r.part, status: r.status, number: same.indexOf(r) + 1, total: same.length, player_ids: r.ids,
