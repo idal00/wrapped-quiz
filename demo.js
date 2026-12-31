@@ -85,7 +85,7 @@ function view(s) {
   };
 }
 const act = (f) => async (...a) => { const s = load(), out = f(s, ...a); save(s); return out; };
-const host = (f) => act((s, c, ...a) => { if (c !== 'demo') throw new Error('Wrong host code'); return f(s, ...a); });
+const host = (f) => act((s, c, ...a) => { if (c.toLowerCase() !== 'demo') throw new Error('Wrong host code'); return f(s, ...a); });
 
 export const demo = {
   join: act((s, name) => { s.name = name; return { id: 'p9', token: 'demo' }; }),
@@ -95,7 +95,7 @@ export const demo = {
   answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; settle(s); }),
   upload: act((s, me, kind) => { s.sub[kind] = true; s.none[kind] = false; }),
   host: {
-    login: async (c) => c === 'demo',
+    login: async (c) => c.toLowerCase() === 'demo',
     state: host((s) => {
       const v = view(s);
       Object.assign(s, load());

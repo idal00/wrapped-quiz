@@ -1,5 +1,5 @@
 import { api as live } from './api.js';
-import { demo } from './demo.js';
+import { demo } from './demo.js?v=6';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const api = DEMO ? demo : live;
@@ -252,7 +252,7 @@ function playerScreen() {
 function hostScreen() {
   if (!code) {
     return `<form class="s dark host" data-form="host"><div class="bars"></div><p class="k">Controls</p><h1 style="margin:10px 0 24px">Run the game</h1>
-      <label class="t" for="code">Code</label><input id="code" type="password" autocomplete="off" required><button class="big yel">Open controls</button><button type="button" class="link" data-do="toplayer">Back to the quiz</button></form>`;
+      <label class="t" for="code">Code</label><input id="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="big yel">Open controls</button><button type="button" class="link" data-do="toplayer">Back to the quiz</button></form>`;
   }
   if (!hs) return '<div class="s dark host"><p class="k">Loading</p></div>';
   const r = hs.round, playing = hs.phase === 'playing' && r;
