@@ -11,8 +11,14 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(PRE + k) : localStorage.setItem(PRE + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
-const KINDS = [['song', 'Top song'], ['age', 'Listening age'], ['place', 'Listening place'], ['artists', 'Number of artists'], ['podcast', 'Top podcast']];
+// Three screenshots cover everything: each Wrapped card shows one or two of the five things.
+const SHOTS = [
+  [['song', 'podcast'], 'Top song and podcast', 'The card “Høydepunktene dine”'],
+  [['age', 'place'], 'Listening age and place', 'The card “Ditt musikalske jeg”'],
+  [['artists'], 'Number of artists', '“Du lyttet til … artister”'],
+];
 const NONE = { place: 'no_place', podcast: 'no_podcast' }; // things Wrapped doesn't show for everyone
+const added = (p, kinds) => kinds.every((k) => p.submitted[k] || p[NONE[k]]);
 const PARTS = { 1: ['Top songs', 'green', '#62D2B5'], 2: ['Listening age', 'blue', '#7FCBEA'], 3: ['Listening place', 'lilac', '#C8A6F0'], 4: ['Artists', 'pink', '#FFA3BE'], 5: ['Podcasts', 'lemon', '#FFE07A'] };
 const COLS = ['#4A1237', '#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF'];
 const BARS = ['#DE2F26', '#FF7F1F', '#FFC21A', '#FFFFFF', '#62D2B5', '#7FCBEA', '#C8A6F0', '#FFA3BE', '#FFC21A', '#FFFFFF'];
@@ -77,20 +83,15 @@ function joinScreen() {
     <button class="big">Join in</button></div></form>`;
 }
 
-function missingKinds() {
-  return KINDS.filter(([k]) => !st.me.submitted[k] && !st.me[NONE[k]]);
-}
-
 function submitScreen() {
-  const left = missingKinds().length;
-  const rows = KINDS.map(([k, label]) => {
-    const on = st.me.submitted[k];
-    const text = uploading[k] ? 'Sending' : on ? 'Added' : 'Add';
-    const none = NONE[k] ? `<button type="button" class="mini ${st.me[NONE[k]] ? 'on' : ''}" data-do="none" data-id="${k}" aria-label="No ${label.toLowerCase()}" aria-pressed="${!!st.me[NONE[k]]}">None</button>` : '';
-    return `<div class="row"><span>${label}</span>${none}<label class="file ${on ? 'on' : ''}">${text}<input type="file" accept="image/*" data-kind="${k}" aria-label="${label}, screenshot"></label></div>`;
+  const left = SHOTS.filter(([kinds]) => !added(st.me, kinds)).length;
+  const rows = SHOTS.map(([kinds, label, hint]) => {
+    const on = added(st.me, kinds), id = kinds.join(' ');
+    return `<div class="row"><span>${label}<small>${hint}</small></span><label class="file ${on ? 'on' : ''}">${uploading[id] ? 'Sending' : on ? 'Added' : 'Add'}<input type="file" accept="image/*" data-kinds="${id}" aria-label="${label}, screenshot"></label></div>`;
   }).join('');
   return `<div class="s pink submit"><div class="bars"></div>${hostLink()}<h1>Share your Wrapped</h1>
-    <p style="margin-top:10px">Add a screenshot for each. Other players can’t see them, so keep it secret.</p><div class="rows">${rows}</div>
+    <p style="margin-top:10px">Add these three screenshots. Other players can’t see them, so keep it secret.</p><div class="rows">${rows}</div>
+    <p class="note">No podcast or listening place on your card? That’s fine, add it anyway.</p>
     <div class="end"><button class="big" data-do="submitted" ${left ? 'disabled' : ''}>${left ? `${left} left to add` : 'I’m done'}</button></div></div>`;
 }
 
@@ -265,8 +266,8 @@ function hostScreen() {
   }
   const sure = (k, label, ask) => `<button class="link" data-do="${k}">${confirmKey === k ? ask : label}</button>`;
   const people = hs.phase === 'lobby' ? `<ul class="pl">${hs.players.map((p) => {
-    const n = KINDS.filter(([k]) => p.submitted[k] || p[NONE[k]]).length;
-    return `<li><span>${esc(p.name)}</span><small>${p.ready ? 'Ready' : `${n} of 5 sent`}</small>${`<button class="link" data-do="remove" data-id="${p.id}">${confirmKey === `remove${p.id}` ? 'Sure?' : 'Remove'}</button>`}</li>`;
+    const n = SHOTS.filter(([kinds]) => added(p, kinds)).length;
+    return `<li><span>${esc(p.name)}</span><small>${p.ready ? 'Ready' : `${n} of 3 sent`}</small>${`<button class="link" data-do="remove" data-id="${p.id}">${confirmKey === `remove${p.id}` ? 'Sure?' : 'Remove'}</button>`}</li>`;
   }).join('')}</ul>` : '';
   return `<div class="s dark host scroll" style="overflow-y:auto"><div class="bars"></div><p class="k">Controls</p>${head}${main ? `<div class="now">${main}</div>` : ''}<div class="parts">${parts}</div>${people}
     <div class="end"><button class="big ghost" data-do="toplayer">My own quiz screen</button><div style="display:flex;justify-content:space-between">${hs.phase !== 'lobby' ? sure('lobby', 'Waiting screen', 'Go back to waiting?') : '<span></span>'}${sure('reset', 'Restart quiz', 'Erase all answers?')}</div></div></div>`;
@@ -358,7 +359,6 @@ function sure(k, fn) {
 const actions = {
   tohost() { location.hash = '#host'; },
   toplayer() { location.hash = ''; },
-  none(el) { const k = el.dataset.id; run(() => api.none(me, k, !st.me[NONE[k]])); },
   submitted() { store.set('submitted', true); editing = false; },
   edit() { editing = true; },
   pick(el) { draft.pick = { player_id: el.dataset.id }; draft.sent = false; keep(); },
@@ -421,10 +421,15 @@ app.addEventListener('submit', (e) => {
   });
 });
 app.addEventListener('change', (e) => {
-  const kind = e.target.dataset.kind, file = e.target.files?.[0];
-  if (!kind || !file) return;
-  uploading[kind] = true; render();
-  run(async () => { try { await api.upload(me, kind, await shrink(file)); } finally { delete uploading[kind]; } });
+  const id = e.target.dataset.kinds, file = e.target.files?.[0];
+  if (!id || !file) return;
+  uploading[id] = true; render();
+  run(async () => {
+    try {
+      const small = await shrink(file);
+      for (const kind of id.split(' ')) await api.upload(me, kind, small);
+    } finally { delete uploading[id]; }
+  });
 });
 
 /* dragging names and swiping cards */

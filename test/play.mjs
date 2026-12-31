@@ -30,8 +30,8 @@ const png = { name: 's.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0
 try {
   await p.goto(base); await p.waitForSelector('#name'); await snap(p, 'join');
   await p.fill('#name', 'Nora'); await p.click('text=Join in'); await p.waitForSelector('.rows');
-  for (const k of ['song', 'age', 'place', 'artists']) { await p.setInputFiles(`[data-kind=${k}]`, png); await p.waitForSelector(`.file.on [data-kind=${k}]`); }
-  await snap(p, 'submit'); await p.click('[data-do=none][data-id=podcast]'); await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
+  for (const k of ['song', 'age', 'artists']) { if (k === 'artists') await snap(p, 'submit'); await p.setInputFiles(`[data-kinds^=${k}]`, png); await p.waitForSelector(`.file.on [data-kinds^=${k}]`); }
+  await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
   await h.goto(`${base}#host`); await h.fill('#code', 'demo'); await h.click('text=Open controls'); await h.waitForSelector('.pl'); await snap(h, 'host-lobby');
   await p.reload(); await p.click('text=Start top songs');
   let songs = 0;
