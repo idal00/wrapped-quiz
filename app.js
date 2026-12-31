@@ -1,5 +1,5 @@
-import { api as live } from './api.js';
-import { demo } from './demo.js?v=10';
+import { api as live } from './api.js?v=11';
+import { demo } from './demo.js?v=11';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const api = DEMO ? demo : live;
@@ -37,6 +37,8 @@ const SHOTS = [
   [['song', 'podcast'], 'Top song and podcast', 'The card “Høydepunktene dine”'],
   [['age'], 'Listening age', 'The card “Ditt musikalske jeg”'],
 ];
+// Or write the answers instead.
+const FIELDS = { song: ['Top song and artist', 'text'], podcast: ['Top podcast', 'text', 'Write “none” if you have none'], age: ['Listening age', 'numeric'] };
 const NONE = { podcast: 'no_podcast' }; // Wrapped doesn't show a podcast for everyone
 const added = (p, kinds) => kinds.every((k) => p.submitted[k] || p[NONE[k]]);
 // Parts 3 and 4 were dropped; the numbers match the database.
@@ -53,6 +55,7 @@ let sel = null;       // selected name in a sliding round
 let busy = false;     // a finger is down
 let editing = false;  // back on the submit form after finishing it
 let uploading = {};
+let writing = null;   // the card whose answers are being written
 let confirmKey = null;
 let last = '';
 let prevShift = null;
@@ -110,10 +113,12 @@ function submitScreen() {
   const left = SHOTS.filter(([kinds]) => !added(st.me, kinds)).length;
   const rows = SHOTS.map(([kinds, label, hint]) => {
     const on = added(st.me, kinds), id = kinds.join(' ');
-    return `<div class="row"><span>${label}<small>${hint}</small></span><label class="file ${on ? 'on' : ''}">${uploading[id] ? 'Sending' : on ? 'Added' : 'Add'}<input type="file" accept="image/*" data-kinds="${id}" aria-label="${label}, screenshot"></label></div>`;
+    return `<div class="row"><span>${label}<small>${hint}</small></span><label class="file ${on ? 'on' : ''}">${uploading[id] ? 'Sending' : on ? 'Added' : 'Add'}<input type="file" accept="image/*" data-kinds="${id}" aria-label="${label}, screenshot"></label></div>
+      ${writing === id ? `<form class="write" data-form="write" data-kinds="${id}">${kinds.map((k) => `<div><label class="t" for="w-${k}">${FIELDS[k][0]}</label><input id="w-${k}" type="text" inputmode="${FIELDS[k][1]}" maxlength="${k === 'age' ? 3 : 200}" autocomplete="off" placeholder="${FIELDS[k][2] || ''}" value="${esc(st.me.written?.[k])}" required></div>`).join('')}<button class="big">Save</button><button type="button" class="link" data-do="write" data-id="">Cancel</button></form>`
+    : `<button class="link wl" data-do="write" data-id="${id}">${kinds.some((k) => st.me.written?.[k]) ? `You wrote: ${esc(kinds.map((k) => st.me.written[k]).filter(Boolean).join(', '))}. Change` : 'Write it instead'}</button>`}`;
   }).join('');
-  return `<div class="s pink submit"><div class="bars"></div>${hostLink()}<h1>Share your Wrapped</h1>
-    <p style="margin-top:10px">Add these two screenshots. Other players can’t see them, so keep it secret.</p><div class="rows">${rows}</div>
+  return `<div class="s pink submit scroll" style="overflow-y:auto"><div class="bars"></div>${hostLink()}<h1>Share your Wrapped</h1>
+    <p style="margin-top:10px">Add two screenshots, or write the answers. Other players can’t see them, so keep it secret.</p><div class="rows">${rows}</div>
     <p class="note">No podcast on your card? That’s fine, add it anyway.</p>
     <div class="end"><button class="big" data-do="submitted" ${left ? 'disabled' : ''}>${left ? `${left} left to add` : 'I’m done'}</button></div></div>`;
 }
@@ -124,7 +129,7 @@ function waitScreen() {
   return `<div class="s blue wait">${svg(390, 1500, arcs)}${hostLink()}<h1>You’re in, ${esc(st.me.name)}</h1>
     <div class="n">${here}</div><p class="k">of ${st.players.length} ${here === 1 ? 'is' : 'are'} here</p>
     <ul class="pills">${st.players.map((p) => `<li class="${p.here ? 'on' : ''}">${esc(p.name)}</li>`).join('')}</ul>
-    <div class="end">${code && hs?.phase === 'lobby' && hs.players.some((p) => p.ready) ? nextButton() : '<p class="k">Keep this page open. We start soon.</p>'}<button class="link" data-do="edit">Change my screenshots</button></div></div>`;
+    <div class="end">${code && hs?.phase === 'lobby' && hs.players.some((p) => p.ready) ? nextButton() : '<p class="k">Keep this page open. We start soon.</p>'}<button class="link" data-do="edit">Change my answers</button></div></div>`;
 }
 
 function lockButton(left, verb, ready) {
@@ -282,13 +287,14 @@ function render(force) {
   if (busy) return;
   const html = isHost() ? hostScreen() : playerScreen();
   if (html === last && !force) return;
-  const a = document.activeElement, typed = a?.matches?.('input[type=text],input[type=password]') ? [a.id, a.value] : null;
+  const a = document.activeElement, typed = [...app.querySelectorAll('input[type=text]')].map((x) => [x.id, x.value]), at = a?.matches?.('input[type=text]') ? a.id : null;
   const key = a?.dataset?.do ? `[data-do="${a.dataset.do}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}` : a?.dataset?.chip ? `[data-chip="${a.dataset.chip}"]` : null;
   const y = app.querySelector('.scroll')?.scrollTop;
   last = html;
   app.innerHTML = html;
   if (y) { const s = app.querySelector('.scroll'); if (s) s.scrollTop = y; }
-  if (typed) { const el = document.getElementById(typed[0]); if (el) { el.value = typed[1]; el.focus(); } }
+  for (const [id, v] of typed) { const el = document.getElementById(id); if (el) el.value = v; }
+  if (at) document.getElementById(at)?.focus();
   else if (key) app.querySelector(key)?.focus({ preventScroll: true });
   const track = app.querySelector('.track');
   if (track) {
@@ -364,6 +370,7 @@ const actions = {
   toplayer() { location.hash = ''; },
   submitted() { store.set('submitted', true); editing = false; },
   edit() { editing = true; },
+  write(el) { writing = el.dataset.id || null; },
   pick(el) { draft.pick = { player_id: el.dataset.id }; draft.sent = false; keep(); },
   assign(el) { assign(el.dataset.id); },
   prev() { step(-1); },
@@ -414,7 +421,11 @@ app.addEventListener('submit', (e) => {
   run(async () => {
     try {
       if (f === 'join') { me = await api.join(e.target.querySelector('#name').value.trim()); store.set('me', me); store.set('submitted', null); }
-      else {
+      else if (f === 'write') {
+        const kinds = e.target.dataset.kinds.split(' ');
+        await api.write(me, Object.fromEntries(kinds.map((k) => [k, e.target.querySelector(`#w-${k}`).value.trim()])));
+        writing = null;
+      } else {
         const c = e.target.querySelector('#code').value.trim();
         if (!(await api.host.login(c))) throw new Error('That code is wrong');
         code = c; store.set('host', c);

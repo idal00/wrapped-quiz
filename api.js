@@ -20,6 +20,7 @@ export const api = {
   join: (name) => rpc('wq_join', { p_name: name }),
   state: (me) => rpc('wq_get_state', { p_id: me?.id ?? null, p_token: me?.token ?? null }),
   none: (me, kind, none) => rpc(`wq_set_no_${kind}`, { p_id: me.id, p_token: me.token, p_none: none }),
+  write: (me, answers) => rpc('wq_write', { p_id: me.id, p_token: me.token, p_answers: answers }),
   back: (me) => rpc('wq_set_back', { p_id: me.id, p_token: me.token }),
   answer: (me, round, answer) => rpc('wq_answer', { p_id: me.id, p_token: me.token, p_round: round, p_answer: answer }),
   async upload(me, kind, blob) {

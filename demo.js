@@ -74,7 +74,7 @@ function view(s) {
   const done = s.rounds.filter((x) => x.status === 'revealed');
   return {
     phase: s.phase,
-    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: !!s.none.podcast, away: s.away.includes('p9') } : null,
+    me: s.name ? { id: 'p9', name: s.name, submitted: Object.fromEntries(KINDS.map((k) => [k, !!s.sub[k]])), no_podcast: !!s.none.podcast, away: s.away.includes('p9'), written: s.written || {} } : null,
     players: ps.map((p) => ({ ...p, label: [p, ...ps.filter((q) => COUPLE[q.id] === p.id)].map((q) => q.name).join(' & '), away: s.away.includes(p.id), here: p.id !== 'p5' || s.phase !== 'lobby' })),
     scores: ps.map((p) => ({ player_id: p.id, points: done.reduce((t, x) => t + points(x, x.ans[p.id]), 0) })),
     round: r ? {
@@ -91,6 +91,11 @@ export const demo = {
   join: act((s, name) => { s.name = name; return { id: 'p9', token: 'demo' }; }),
   state: async () => view(load()),
   none: act((s, me, kind, none) => { s.none[kind] = none; if (none) s.sub[kind] = false; }),
+  write: act((s, me, a) => {
+    if (a.age && !/^\d{1,3}$/.test(a.age)) throw new Error('Write the listening age as a number');
+    s.written = { ...s.written, ...a };
+    for (const k in a) s.sub[k] = true;
+  }),
   back: act((s) => { s.away = s.away.filter((p) => p !== 'p9'); }),
   answer: act((s, me, round, a) => { const r = s.rounds.find((x) => x.id === round); if (r?.status !== 'open') throw new Error('Too late, the answer is out'); r.ans.p9 = a; settle(s); }),
   upload: act((s, me, kind) => { s.sub[kind] = true; s.none[kind] = false; }),

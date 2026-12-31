@@ -31,6 +31,9 @@ try {
   await p.goto(base); await p.waitForSelector('#name'); await snap(p, 'join');
   await p.fill('#name', 'Nora'); await p.click('text=Join in'); await p.waitForSelector('.rows');
   for (const k of ['song', 'age']) { if (k === 'age') await snap(p, 'submit'); await p.setInputFiles(`[data-kinds^=${k}]`, png); await p.waitForSelector(`.file.on [data-kinds^=${k}]`); }
+  await p.click('text=Write it instead >> nth=0'); await p.fill('#w-song', 'Dancing Queen, ABBA'); await p.fill('#w-podcast', 'none'); await p.waitForTimeout(2300); await snap(p, 'write');
+  ok((await p.inputValue('#w-song')) === 'Dancing Queen, ABBA', 'written text survives a refresh');
+  await p.click('text=Save'); await p.waitForSelector('text=You wrote: Dancing Queen, ABBA, none'); ok(true, 'answers can be written instead'); await snap(p, 'written');
   await p.click('text=I’m done'); await p.waitForSelector('.wait'); await snap(p, 'waiting');
   await h.goto(`${base}#host`); await h.fill('#code', 'Demo'); await h.click('text=Open controls'); await h.waitForSelector('.pl'); await snap(h, 'host-lobby');
   await p.reload(); await p.click('text=Start top songs');
